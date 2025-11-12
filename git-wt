@@ -166,8 +166,11 @@ cmd_add() {
 
     validate_worktree_repo
 
-    if [[ -d "$name" ]]; then
-        error "Directory '$name' already exists"
+    # Sanitize directory name: replace / with -
+    local dir_name="${name//\//-}"
+
+    if [[ -d "$dir_name" ]]; then
+        error "Directory '$dir_name' already exists"
     fi
 
     local main_branch
@@ -176,18 +179,18 @@ cmd_add() {
     # Branch resolution: Local > Remote > New
     if branch_exists_local "$name"; then
         echo "Using existing local branch '$name'..."
-        git worktree add "$name" "$name" || error "Failed to create worktree"
+        git worktree add "$dir_name" "$name" || error "Failed to create worktree"
         # Set upstream tracking if remote branch exists
         set_upstream "$name" "$name"
     elif branch_exists_remote "$name"; then
         echo "Creating tracking branch from 'origin/$name'..."
-        git worktree add "$name" "origin/$name" || error "Failed to create worktree"
+        git worktree add "$dir_name" "origin/$name" || error "Failed to create worktree"
     else
         echo "Creating new branch '$name' from 'origin/$main_branch'..."
-        git worktree add -b "$name" "$name" "origin/$main_branch" || error "Failed to create worktree"
+        git worktree add -b "$name" "$dir_name" "origin/$main_branch" || error "Failed to create worktree"
     fi
 
-    success "Worktree '$name' created successfully!"
+    success "Worktree '$name' created successfully at '$dir_name'!"
 }
 
 # Delete a worktree
@@ -219,13 +222,16 @@ cmd_delete() {
 
     validate_worktree_repo
 
-    if [[ ! -d "$name" ]]; then
-        error "Worktree '$name' does not exist"
+    # Sanitize directory name: replace / with -
+    local dir_name="${name//\//-}"
+
+    if [[ ! -d "$dir_name" ]]; then
+        error "Worktree '$dir_name' does not exist"
     fi
 
     # Confirm deletion unless --force is used
     if [[ "$force" == false ]]; then
-        echo "This will remove the worktree directory and delete the local branch '$name'."
+        echo "This will remove the worktree directory '$dir_name' and delete the local branch '$name'."
         read -r -p "Are you sure? (y/N) " REPLY
         if [[ ! "$REPLY" =~ ^[Yy]$ ]]; then
             echo "Aborted."
@@ -234,7 +240,7 @@ cmd_delete() {
     fi
 
     # Remove worktree
-    git worktree remove "$name" || error "Failed to remove worktree"
+    git worktree remove "$dir_name" || error "Failed to remove worktree"
 
     # Delete local branch if it exists
     if branch_exists_local "$name"; then
