@@ -188,6 +188,8 @@ cmd_add() {
     else
         echo "Creating new branch '$name' from 'origin/$main_branch'..."
         git worktree add -b "$name" "$dir_name" "origin/$main_branch" || error "Failed to create worktree"
+        # Unset upstream tracking - will be set automatically on first push with -u
+        git branch --unset-upstream "$name" 2>/dev/null || true
     fi
 
     success "Worktree '$name' created successfully at '$dir_name'!"
