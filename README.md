@@ -14,7 +14,7 @@ A Git worktree management tool that simplifies working with multiple branches si
 
 ## Development
 
-Run `make check` to lint all scripts with shellcheck.
+Run `make lint` to lint all scripts with shellcheck.
 
 Run `make deploy` to install scripts to `/usr/local/bin`.
 

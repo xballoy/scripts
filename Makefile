@@ -1,10 +1,10 @@
-.PHONY: check deploy
+.PHONY: lint deploy
 
 SCRIPTS_DIR := scripts
 SCRIPTS := $(wildcard $(SCRIPTS_DIR)/*)
 INSTALL_DIR := /usr/local/bin
 
-check:
+lint:
 	@echo "Running shellcheck on all scripts..."
 	@for script in $(SCRIPTS); do \
 		echo "Checking $$script..."; \
