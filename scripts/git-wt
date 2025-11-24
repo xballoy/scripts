@@ -184,7 +184,7 @@ cmd_add() {
         set_upstream "$name" "$name"
     elif branch_exists_remote "$name"; then
         echo "Creating tracking branch from 'origin/$name'..."
-        git worktree add "$dir_name" "origin/$name" || error "Failed to create worktree"
+        git worktree add -b "$name" "$dir_name" "origin/$name" || error "Failed to create worktree"
     else
         echo "Creating new branch '$name' from 'origin/$main_branch'..."
         git worktree add -b "$name" "$dir_name" "origin/$main_branch" || error "Failed to create worktree"
