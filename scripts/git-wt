@@ -261,6 +261,85 @@ cmd_prune() {
     success "Prune completed!"
 }
 
+# Clean all worktrees except main
+cmd_clean() {
+    local force=false
+
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            -f|--force) force=true; shift ;;
+            *) error "Unknown option: $1" ;;
+        esac
+    done
+
+    validate_worktree_repo
+
+    local main_branch
+    main_branch=$(detect_main_branch)
+
+    local -a worktrees=()
+    local -A branch_map=()
+
+    while IFS= read -r line; do
+        local dir branch
+        dir=$(echo "$line" | awk '{print $1}')
+        dir=$(basename "$dir")
+        branch=$(echo "$line" | sed -n 's/.*\[\(.*\)\]/\1/p')
+
+        [[ "$dir" == ".bare" ]] && continue
+        [[ "$branch" == "$main_branch" ]] && continue
+        [[ -z "$branch" ]] && continue
+
+        worktrees+=("$dir")
+        branch_map["$dir"]="$branch"
+    done < <(git worktree list)
+
+    if [[ ${#worktrees[@]} -eq 0 ]]; then
+        echo "No worktrees to clean."
+        exit 0
+    fi
+
+    echo "Worktrees to remove:"
+    for wt in "${worktrees[@]}"; do
+        echo "  - $wt (branch: ${branch_map[$wt]})"
+    done
+
+    if [[ "$force" == false ]]; then
+        read -r -p "Remove these worktrees and their local branches? (y/N) " REPLY
+        if [[ ! "$REPLY" =~ ^[Yy]$ ]]; then
+            echo "Aborted."
+            exit 0
+        fi
+    fi
+
+    local skipped=0
+    for wt in "${worktrees[@]}"; do
+        local branch="${branch_map[$wt]}"
+        echo "Removing $wt..."
+
+        if [[ "$force" == true ]]; then
+            git worktree remove --force "$wt" || { warn "Failed to remove worktree $wt"; continue; }
+        else
+            git worktree remove "$wt" 2>/dev/null || {
+                warn "Skipping $wt (has uncommitted changes, use -f to force)"
+                ((skipped++))
+                continue
+            }
+        fi
+
+        if branch_exists_local "$branch"; then
+            git branch -D "$branch" || warn "Failed to delete branch $branch"
+        fi
+    done
+
+    git worktree prune
+
+    if [[ $skipped -gt 0 ]]; then
+        warn "$skipped worktree(s) skipped due to uncommitted changes"
+    fi
+    success "Clean completed!"
+}
+
 # Show help
 show_help() {
     cat << EOF
@@ -270,21 +349,23 @@ Commands:
   clone <repo-url> [directory] [--main-branch <branch>]
       Clone repository as bare repo and create main worktree
 
-  worktree -a <name>
+  add <name>          (alias: a)
       Add a new worktree (creates or uses existing branch)
 
-  worktree -d <name> [-f|--force]
+  rm <name> [-f]      (alias: d)
       Delete a worktree and its local branch
+
+  clean [-f|--force]
+      Remove all worktrees except main (skips dirty worktrees unless -f)
 
   prune
       Remove stale worktree references
 
 Examples:
-  git-wt clone [email protected]:user/repo.git
-  git-wt clone https://github.com/user/repo.git myproject
-  git-wt clone <url> --main-branch develop
-  git-wt worktree -a feature-branch
-  git-wt worktree -d feature-branch --force
+  git-wt clone git@github.com/user/repo.git myproject
+  git-wt add feature-branch
+  git-wt rm feature-branch -f
+  git-wt clean
   git-wt prune
 EOF
 }
@@ -303,25 +384,14 @@ main() {
         clone)
             cmd_clone "$@"
             ;;
-        worktree)
-            if [[ $# -eq 0 ]]; then
-                error "Worktree command requires -a or -d flag"
-            fi
-
-            local action="$1"
-            shift
-
-            case "$action" in
-                -a)
-                    cmd_add "$@"
-                    ;;
-                -d)
-                    cmd_delete "$@"
-                    ;;
-                *)
-                    error "Unknown worktree action: $action. Use -a or -d"
-                    ;;
-            esac
+        add|a)
+            cmd_add "$@"
+            ;;
+        rm|d)
+            cmd_delete "$@"
+            ;;
+        clean)
+            cmd_clean "$@"
             ;;
         prune)
             cmd_prune "$@"
