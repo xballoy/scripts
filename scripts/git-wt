@@ -277,8 +277,8 @@ cmd_clean() {
     local main_branch
     main_branch=$(detect_main_branch)
 
-    local -a worktrees=()
-    local -A branch_map=()
+    local worktrees=""
+    local branches=""
 
     while IFS= read -r line; do
         local dir branch
@@ -290,19 +290,23 @@ cmd_clean() {
         [[ "$branch" == "$main_branch" ]] && continue
         [[ -z "$branch" ]] && continue
 
-        worktrees+=("$dir")
-        branch_map["$dir"]="$branch"
+        worktrees="${worktrees}${worktrees:+$'\n'}${dir}"
+        branches="${branches}${branches:+$'\n'}${branch}"
     done < <(git worktree list)
 
-    if [[ ${#worktrees[@]} -eq 0 ]]; then
+    if [[ -z "$worktrees" ]]; then
         echo "No worktrees to clean."
         exit 0
     fi
 
     echo "Worktrees to remove:"
-    for wt in "${worktrees[@]}"; do
-        echo "  - $wt (branch: ${branch_map[$wt]})"
-    done
+    local i=0
+    while IFS= read -r wt; do
+        local branch
+        branch=$(echo "$branches" | sed -n "$((i+1))p")
+        echo "  - $wt (branch: $branch)"
+        ((i++))
+    done <<< "$worktrees"
 
     if [[ "$force" == false ]]; then
         read -r -p "Remove these worktrees and their local branches? (y/N) " REPLY
@@ -313,8 +317,11 @@ cmd_clean() {
     fi
 
     local skipped=0
-    for wt in "${worktrees[@]}"; do
-        local branch="${branch_map[$wt]}"
+    i=0
+    while IFS= read -r wt; do
+        local branch
+        branch=$(echo "$branches" | sed -n "$((i+1))p")
+        ((i++))
         echo "Removing $wt..."
 
         if [[ "$force" == true ]]; then
@@ -330,7 +337,7 @@ cmd_clean() {
         if branch_exists_local "$branch"; then
             git branch -D "$branch" || warn "Failed to delete branch $branch"
         fi
-    done
+    done <<< "$worktrees"
 
     git worktree prune
 
